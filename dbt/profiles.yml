@@ -9,4 +9,4 @@ hacker_news_analytics:
       password: "{{ env_var('POSTGRES_PASSWORD') }}"
       dbname: "{{ env_var('POSTGRES_DB') }}"
       schema: "{{ env_var('DBT_POSTGRES_SCHEMA') }}"
-      threds: 4
+      threads: 4

@@ -3,14 +3,16 @@
 Local pipeline that ingests public Hacker News discovery feeds into PostgreSQL,
 preserves their history, and publishes tested analytical views with dbt.
 
-The current implementation combines a Python ingestion pipeline with dbt
-intermediate models and marts. Apache Airflow orchestration is deliberately a
-future stage, not a feature that already exists.
+The current implementation combines a Python ingestion pipeline, dbt
+intermediate models and marts, and a manually triggered Apache Airflow DAG.
 
 ## Current architecture
 
 ```text
-Hacker News API
+Apache Airflow scheduler
+        |
+        v
+Redis broker -> Celery worker
         |
         v
 Python CLI + httpx + Pydantic validation
@@ -32,6 +34,17 @@ dbt sources, intermediate models, and marts
         |
         +--> dbt_dev.mart_story_engagement_changes
 ```
+
+The `hn_discovery_analytics` DAG orchestrates the same flow as two dependent
+tasks:
+
+```text
+ingest_discovery_feeds -> dbt_build_analytics
+```
+
+The dbt task is scheduled only after ingestion succeeds. PostgreSQL is the
+durable interface between tasks; no API payloads or item lists are passed
+through XCom.
 
 `ingest_discovery_feeds` coordinates the workflow:
 
@@ -81,6 +94,9 @@ semantics, limitations, and exploration queries supported by the marts.
 
 ```text
 .
+├── airflow/
+│   ├── dags/                        # Airflow DAG definitions
+│   └── Dockerfile                   # Airflow image with the application and dbt
 ├── alembic/                         # PostgreSQL schema migrations
 ├── dbt/                             # dbt project, models, tests, and profile
 ├── docs/                            # Analytical dataset documentation
@@ -94,7 +110,7 @@ semantics, limitations, and exploration queries supported by the marts.
 ├── tests/
 │   ├── unit/
 │   └── integration/
-├── compose.yaml                     # Local PostgreSQL 16 service
+├── compose.yaml                     # Local PostgreSQL, Airflow, Redis, and Celery
 └── pyproject.toml
 ```
 
@@ -115,17 +131,67 @@ cp .env.example .env
 The `.env` file is local-only and must not be committed. It contains the
 development and test database URLs used by the project.
 
-Start PostgreSQL and install the project dependencies:
+Install the host development dependencies:
 
 ```bash
-docker compose up -d
 uv sync
 ```
 
-Apply the schema migration to the development database:
+## Airflow local environment
+
+The Compose environment contains two PostgreSQL databases: the application
+database (`hacker_news`) for raw, staging, and dbt data; and an internal
+Airflow metadata database. Redis is the Celery broker between the scheduler
+and worker.
+
+Generate local-only values for the two Airflow secrets in `.env`:
 
 ```bash
-uv run alembic upgrade head
+docker run --rm apache/airflow:3.3.1 \
+  python -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())'
+
+python -c 'import secrets; print(secrets.token_urlsafe(32))'
+```
+
+Set their output as `AIRFLOW_FERNET_KEY` and
+`AIRFLOW_API_AUTH_JWT_SECRET`, respectively. Never commit `.env`.
+
+Build and initialize the local environment:
+
+```bash
+docker compose config --quiet
+docker compose build
+docker compose up airflow-init
+docker compose up -d
+docker compose ps
+```
+
+`airflow-init` applies only Airflow's metadata migrations. Apply this
+project's Alembic migrations to the application database from the worker
+image:
+
+```bash
+docker compose run --rm --no-deps airflow-worker \
+  bash -c 'cd /opt/news-pipeline && alembic upgrade head'
+```
+
+Open the local UI at <http://localhost:8080>. This development environment
+uses Airflow's simple auth manager with local administrator access; do not use
+that setting in production.
+
+The DAG is initially manual. Trigger `hn_discovery_analytics` from the UI to
+run ingestion followed by `dbt build`. View a task's logs from the DAG Grid;
+for Airflow service diagnostics, use for example:
+
+```bash
+docker compose logs -f airflow-worker
+docker compose logs -f airflow-scheduler
+```
+
+To stop the environment without deleting databases or volumes:
+
+```bash
+docker compose stop
 ```
 
 Load the local environment variables before running dbt. The dbt profile uses
@@ -260,12 +326,18 @@ Implemented:
 - dbt source definitions, three intermediate models, three analytical marts, and
   data tests for required fields, accepted values, model grain, temporal
   ordering, and calculated business metrics.
+- A Docker Compose Airflow environment with CeleryExecutor, Redis, separate
+  Airflow metadata storage, a custom application image, and the manually
+  triggered `hn_discovery_analytics` DAG.
+- End-to-end manual validation of ingestion, dbt build, dbt tests, and the
+  `dbt_dev.mart_current_story_rankings` mart through Airflow.
 - dbt-generated documentation and analytical dataset documentation.
 
 Planned next:
 
 - Historical ranking-movement analysis.
-- Apache Airflow DAGs for scheduled discovery and changed-item synchronization.
+- A periodic schedule for the discovery DAG after observing repeated runs.
+- A changed-item synchronization DAG using the Hacker News `updates` endpoint.
 - Support for the `updates` endpoint, users, and more complete comment handling.
 
 ## Source

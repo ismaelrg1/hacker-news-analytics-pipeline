@@ -1,0 +1,33 @@
+# Secrets and local environment
+.env
+.env.*
+!.env.example
+
+# Python local files
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.pyright/
+
+# Git and editor metadata
+.git/
+.vscode/
+.idea/
+.DS_Store
+
+# dbt generated artifacts
+dbt/target/
+dbt/dbt_packages/
+dbt/logs/
+
+# Airflow runtime artifacts
+airflow/logs/
+airflow/config/
+airflow/plugins/
+
+# Test and coverage output
+htmlcov/
+.coverage
+coverage.xml

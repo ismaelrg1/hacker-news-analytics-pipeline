@@ -1,0 +1,81 @@
+import logging
+import subprocess
+from datetime import timedelta
+
+from airflow.sdk import dag, task
+from pendulum import datetime
+
+logger = logging.getLogger(__name__)
+
+
+@dag(
+    dag_id="hn_discovery_analytics",
+    start_date=datetime(2026, 9, 1, tz="UTC"),
+    schedule=None,
+    catchup=False,
+    tags=["hacker-news", "analytics"],
+)
+def build_hn_discovery_analytics() -> None:
+
+    @task(
+        retries=5,
+        retry_delay=timedelta(seconds=5),
+        retry_exponential_backoff=True,
+        max_retry_delay=timedelta(minutes=1),
+        execution_timeout=timedelta(minutes=10),
+    )
+    def ingest_discovery_feeds() -> None:
+
+        command = [
+            "/opt/news-pipeline/.venv/bin/python",
+            "-m",
+            "hacker_news_pipeline.main",
+            "--feed",
+            "topstories",
+            "--feed",
+            "newstories",
+            "--feed",
+            "beststories",
+        ]
+
+        logger.info(
+            "Starting Hacker News discovery ingestion | feeds=%s",
+            ["topstories", "newstories", "beststories"],
+        )
+
+        subprocess.run(
+            command,
+            check=True,
+            cwd="/opt/news-pipeline",
+        )
+
+    @task(execution_timeout=timedelta(minutes=5), retries=0)
+    def dbt_build_analytics() -> None:
+        command = [
+            "/opt/news-pipeline/.venv/bin/dbt",
+            "build",
+            "--project-dir",
+            "/opt/news-pipeline/dbt",
+            "--profiles-dir",
+            "/opt/news-pipeline/dbt",
+            "--target-path",
+            "/tmp/dbt-target",
+            "--log-path",
+            "/tmp/dbt-logs",
+        ]
+
+        logger.info("Starting Hacker News dbt build")
+
+        subprocess.run(
+            command,
+            check=True,
+            cwd="/opt/news-pipeline",
+        )
+
+    ingest_task = ingest_discovery_feeds()
+    dbt_task = dbt_build_analytics()
+
+    ingest_task >> dbt_task
+
+
+hn_discovery_analytics = build_hn_discovery_analytics()

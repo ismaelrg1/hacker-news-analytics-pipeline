@@ -1,6 +1,7 @@
 """Application logging configuration."""
 
 import logging
+import sys
 
 LOG_LEVELS: dict[str, int] = {
     "DEBUG": logging.DEBUG,
@@ -24,4 +25,5 @@ def configure_logging(log_level: str) -> None:
         level=level,
         format="%(asctime)s %(levelname)s %(name)s - %(message)s",
         force=True,
+        stream=sys.stdout,
     )

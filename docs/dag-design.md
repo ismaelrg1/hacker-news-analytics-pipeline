@@ -2,7 +2,9 @@
 
 ## Status
 
-Design only. The DAG is not implemented yet.
+Implemented and manually validated in the local Docker Compose environment.
+The DAG remains manually triggered while its operational behavior is being
+observed and documented.
 
 ## Objective
 
@@ -70,7 +72,7 @@ eligible for multiple detail requests in one DAG run.
 | --- | --- | --- |
 | `retries` | `5` | Five retries after the initial attempt; six attempts at most. |
 | `retry_delay` | 5 seconds | Initial wait after a failure. |
-| `retry_exponential_backoff` | `2.0` | Doubles each retry delay. |
+| `retry_exponential_backoff` | `True` | Applies exponential retry backoff. |
 | `max_retry_delay` | 1 minute | Caps the fifth calculated delay at 60 seconds. |
 
 The resulting retry waits are approximately 5, 10, 20, 40, and 60 seconds.
@@ -88,6 +90,11 @@ rank snapshots are idempotent for one raw feed response.
 The command will build the dbt intermediate models and marts, then run all dbt
 data tests. It reads Python-managed data from `staging` and publishes views in
 the configured dbt target schema (`dbt_dev` in local development).
+
+The task does not retry automatically. A dbt failure is commonly a SQL or data
+quality failure that requires investigation rather than another identical run.
+dbt writes its transient target and file-log artifacts to `/tmp` inside the
+worker so that the application image remains read-only at runtime.
 
 **Inputs:**
 
