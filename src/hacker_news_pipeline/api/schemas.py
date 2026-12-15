@@ -45,3 +45,11 @@ class HackerNewsFeedResponse(RootModel[NonEmptyFeedItemIds]):
         if len(self.root) != len(set(self.root)):
             raise ValueError("Feed response contains duplicate item IDs")
         return self
+
+
+class HackerNewsUpdatesResponse(BaseModel):
+    model_config = ConfigDict(extra="ignore", populate_by_name=True)
+
+    item_ids: list[FeedItemId] = Field(alias="items")
+    profile_ids: list[str] = Field(alias="profiles")
+

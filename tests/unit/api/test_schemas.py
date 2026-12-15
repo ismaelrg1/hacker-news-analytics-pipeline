@@ -4,6 +4,7 @@ from pydantic import ValidationError
 from hacker_news_pipeline.api.schemas import (
     HackerNewsFeedResponse,
     HackerNewsItemResponse,
+    HackerNewsUpdatesResponse,
 )
 
 
@@ -128,3 +129,74 @@ def test_feed_response_rejects_duplicate_item_ids() -> None:
 
     with pytest.raises(ValidationError, match="duplicate"):
         HackerNewsFeedResponse.model_validate(payload)
+
+
+def test_updates_response_validates_items_and_profiles() -> None:
+    result = HackerNewsUpdatesResponse.model_validate(
+        {
+            "items": [1, 42],
+            "profiles": ["alice", "bob"],
+        }
+    )
+
+    assert result.item_ids == [1, 42]
+    assert result.profile_ids == ["alice", "bob"]
+
+
+def test_updates_response_acceots_empty_lists() -> None:
+    result = HackerNewsUpdatesResponse.model_validate(
+        {
+            "items": [],
+            "profiles": [],
+        }
+    )
+
+    assert result.item_ids == []
+    assert result.profile_ids == []
+    
+
+def test_updates_response_rejects_missing_item() -> None:
+    with pytest.raises(ValidationError):
+        HackerNewsUpdatesResponse.model_validate(
+            {
+                "profiles": ["alice"]
+            }
+        )
+    
+
+def test_updates_response_rejects_missing_profiles() -> None:
+    with pytest.raises(ValidationError):
+        HackerNewsUpdatesResponse.model_validate(
+            {
+                "items": [1],
+            }
+        )
+@pytest.mark.parametrize(
+    "invalid_item_ids",
+    [
+        [1, 0],
+        [1, -3],
+        [1, "bad-id"],
+    ],
+)
+def test_updates_response_rejects_invalid_item_ids(
+    invalid_item_ids: object,
+) -> None:
+    with pytest.raises(ValidationError):
+        HackerNewsUpdatesResponse.model_validate(
+            {
+                "items": invalid_item_ids,
+                "profiles": [],
+            }
+        )
+
+def test_updates_response_ignores_unknown_api_fields() -> None:
+    result = HackerNewsUpdatesResponse.model_validate(
+        {
+            "items": [1],
+            "profiles": ["alice"],
+            "future_hacker_news_filed": "ignored",
+        }
+    )
+
+    assert "future_hacker_news_field" not in result.model_dump()
