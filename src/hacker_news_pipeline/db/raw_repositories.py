@@ -2,7 +2,7 @@ from datetime import datetime
 
 from sqlalchemy.orm import Session
 
-from hacker_news_pipeline.db.orm_models import RawFeedResponse, RawItemResponse
+from hacker_news_pipeline.db.orm_models import RawFeedResponse, RawItemResponse, RawUpdatesResponse
 
 
 class RawItemResponseRepository:
@@ -57,3 +57,28 @@ class RawFeedResponseRepository:
         self._session.flush()
 
         return raw_feed_response
+
+
+class RawUpdatesResponseRepository:
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def create_updates_response(
+        self,
+        *,
+        source_name: str,
+        response_payload: dict[str, object],
+        payload_hash: str,
+        fetched_at: datetime,
+    ) -> RawUpdatesResponse:
+        raw_updates_response = RawUpdatesResponse(
+            source_name=source_name,
+            response_payload=response_payload,
+            payload_hash=payload_hash,
+            fetched_at=fetched_at,
+        )
+
+        self._session.add(raw_updates_response)
+        self._session.flush()
+
+        return raw_updates_response
