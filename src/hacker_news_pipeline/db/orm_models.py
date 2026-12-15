@@ -91,6 +91,34 @@ class RawItemResponse(Base):
     )
 
 
+class RawUpdatesResponse(Base):
+    __tablename__ = "hn_updates_responses"
+    __table_args__ = (
+        CheckConstraint(
+            "payload_hash ~ '^[0-9a-f]{64}$'",
+            name="chk_hn_updates_responses_payload_hash_format",
+        ),
+        {"schema": "raw"},
+    )
+
+    raw_updates_response_id: Mapped[int] = mapped_column(
+        BigInteger, Identity(always=True), primary_key=True
+    )
+
+    source_name: Mapped[str] = mapped_column(String(50), nullable=False)
+
+    response_payload: Mapped[dict[str, object]] = mapped_column(
+        JSONB, nullable=False
+    )
+
+    payload_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+
+    fetched_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False
+    )
+
+
 class StagingItemVersion(Base):
     __tablename__ = "item_versions"
     __table_args__ = (
