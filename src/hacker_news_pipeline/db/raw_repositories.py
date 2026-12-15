@@ -2,7 +2,11 @@ from datetime import datetime
 
 from sqlalchemy.orm import Session
 
-from hacker_news_pipeline.db.orm_models import RawFeedResponse, RawItemResponse, RawUpdatesResponse
+from hacker_news_pipeline.db.orm_models import (
+    RawFeedResponse,
+    RawItemResponse,
+    RawUpdatesResponse,
+)
 
 
 class RawItemResponseRepository:
