@@ -5,6 +5,7 @@ import httpx
 from hacker_news_pipeline.api.schemas import (
     HackerNewsFeedResponse,
     HackerNewsItemResponse,
+    HackerNewsUpdatesResponse,
 )
 from hacker_news_pipeline.config import Settings
 
@@ -19,6 +20,12 @@ class HackerNewsFeedFetch:
 class HackerNewsItemFetch:
     raw_payload: dict[str, object] | None
     item: HackerNewsItemResponse | None
+
+
+@dataclass(frozen=True)
+class HackerNewsUpdatesFetch:
+    raw_payload: dict[str, object]
+    updates: HackerNewsUpdatesResponse
 
 
 class HackerNewsClient:
@@ -68,4 +75,21 @@ class HackerNewsClient:
         return HackerNewsItemFetch(
             raw_payload=raw_payload,
             item=item,
+        )
+
+    def get_updates(self) -> HackerNewsUpdatesFetch:
+        url = f"{self._settings.hacker_news_base_url}/updates.json"
+        
+        response = self._http_client.get(
+            url,
+        )
+        response.raise_for_status()
+
+        raw_payload = response.json()
+
+        updates = HackerNewsUpdatesResponse.model_validate(raw_payload)
+
+        return HackerNewsUpdatesFetch(
+            raw_payload=raw_payload,
+            updates=updates,
         )

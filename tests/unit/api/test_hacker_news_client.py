@@ -6,6 +6,7 @@ from hacker_news_pipeline.api.hacker_news_client import HackerNewsClient
 from hacker_news_pipeline.api.schemas import (
     HackerNewsFeedResponse,
     HackerNewsItemResponse,
+    HackerNewsUpdatesResponse,
 )
 from hacker_news_pipeline.config import Settings
 
@@ -193,3 +194,81 @@ def test_get_item_returns_unavailable_fetch_for_null_api_payload(
 
     assert result.raw_payload is None
     assert result.item is None
+
+
+##############################################################
+#                 Test Updates
+##############################################################
+
+@pytest.fixture
+def sample_updates_payload() -> dict[str, object]:
+    return {
+        "items": [101, 202],
+        "profiles": ["alice"],
+    }
+
+def test_get_updates_builds_expected_url_and_returns_validated_response(
+    settings: Settings,
+    sample_updates_payload: dict[str, object],
+) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.method == "GET"
+        assert str(request.url) == f"{BASE_URL}/updates.json"
+
+        return httpx.Response(200, json=sample_updates_payload)
+
+    transport = httpx.MockTransport(handler)
+
+    with httpx.Client(transport=transport) as http_client:
+        client = HackerNewsClient(http_client=http_client, settings=settings)
+
+        result = client.get_updates()
+
+    assert result.raw_payload == sample_updates_payload
+    assert isinstance(result.updates, HackerNewsUpdatesResponse)
+    assert result.updates.item_ids == [101, 202]
+    assert result.updates.profile_ids == ["alice"]
+
+
+def test_get_updates_raises_for_unsuccessful_http_response(
+    settings: Settings,
+) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.method == "GET"
+        assert str(request.url) == f"{BASE_URL}/updates.json"
+
+        return httpx.Response(503)
+
+    transport = httpx.MockTransport(handler)
+
+    with httpx.Client(transport=transport) as http_client:
+        client = HackerNewsClient(http_client=http_client, settings=settings)
+
+        with pytest.raises(httpx.HTTPStatusError) as exc_info:
+            client.get_updates()
+
+    assert exc_info.value.response.status_code == 503
+
+
+def test_get_updates_rejects_invalid_api_payload(
+    settings: Settings,
+) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.method == "GET"
+        assert str(request.url) == f"{BASE_URL}/updates.json"
+
+        return httpx.Response(
+            200,
+            json={
+                "items": [101],
+            },
+        )
+
+    transport = httpx.MockTransport(handler)
+
+    with httpx.Client(transport=transport) as http_client:
+        client = HackerNewsClient(http_client=http_client, settings=settings)
+
+        with pytest.raises(ValidationError):
+            client.get_updates()
+
