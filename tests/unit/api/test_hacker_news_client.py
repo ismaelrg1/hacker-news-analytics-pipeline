@@ -171,3 +171,25 @@ def test_get_item_rejects_invalid_api_payload(
 
         with pytest.raises(ValidationError):
             client.get_item(item_id=ITEM_ID)
+
+
+def test_get_item_returns_unavailable_fetch_for_null_api_payload(
+    settings: Settings,
+) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.method == "GET"
+        assert str(request.url) == f"{BASE_URL}/item/{ITEM_ID}.json"
+
+        return httpx.Response(
+            200, content=b"null", headers={"content-type": "application/json"}
+        )
+
+    transport = httpx.MockTransport(handler)
+
+    with httpx.Client(transport=transport) as http_client:
+        client = HackerNewsClient(http_client=http_client, settings=settings)
+
+        result = client.get_item(item_id=ITEM_ID)
+
+    assert result.raw_payload is None
+    assert result.item is None

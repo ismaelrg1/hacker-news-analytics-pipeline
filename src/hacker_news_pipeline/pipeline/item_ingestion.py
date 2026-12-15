@@ -27,7 +27,7 @@ def _unix_to_datetime(created_at_unix: int | None) -> datetime | None:
 class ItemIngestionResult:
     item_id: int
     raw_item_response_id: int
-    hn_item_version_id: int
+    hn_item_version_id: int | None
 
 
 def ingest_item(
@@ -38,20 +38,14 @@ def ingest_item(
 ) -> ItemIngestionResult:
     fetched_item = client.get_item(item_id=item_id)
 
-    logger.info(
-        "Fetched Hacker News item | item_id=%s item_type=%s",
-        item_id,
-        fetched_item.item.item_type,
-    )
-
     fetched_at = datetime.now(UTC)
 
     payload_hash = calculate_payload_hash(fetched_item.raw_payload)
 
+    item = fetched_item.item
+
     with session_factory.begin() as session:
         raw_repository = RawItemResponseRepository(session=session)
-
-        staging_repository = StagingItemVersionRepository(session=session)
 
         raw_item_response = raw_repository.create_item_response(
             source_name=HACKER_NEWS_SOURCE_NAME,
@@ -63,22 +57,41 @@ def ingest_item(
 
         raw_item_response_id = raw_item_response.raw_item_response_id
 
-        staging_item_version = staging_repository.upsert_item_version(
-            raw_item_response=raw_item_response,
-            item=fetched_item.item,
-            created_at=_unix_to_datetime(fetched_item.item.created_at_unix),
+        if item is None:
+            hn_item_version_id = None
+
+        else:
+            logger.info(
+                "Fetched Hacker News item | item_id=%s item_type=%s",
+                item_id,
+                item.item_type,
+            )
+
+            staging_repository = StagingItemVersionRepository(session=session)
+
+            staging_item_version = staging_repository.upsert_item_version(
+                raw_item_response=raw_item_response,
+                item=item,
+                created_at=_unix_to_datetime(item.created_at_unix),
+            )
+
+            hn_item_version_id = staging_item_version.hn_item_version_id
+
+    if hn_item_version_id is None:
+        logger.warning(
+            "Skipped unavailable Hacker News item | item_id=%s raw_item_response_id=%s",
+            item_id,
+            raw_item_response_id,
         )
-
-        hn_item_version_id = staging_item_version.hn_item_version_id
-
-    logger.info(
-        "Persisted Hacker News item | "
-        "item_id=%s raw_item_response_id=%s "
-        "hn_item_version_id=%s",
-        item_id,
-        raw_item_response_id,
-        hn_item_version_id,
-    )
+    else:
+        logger.info(
+            "Persisted Hacker News item | "
+            "item_id=%s raw_item_response_id=%s "
+            "hn_item_version_id=%s",
+            item_id,
+            raw_item_response_id,
+            hn_item_version_id,
+        )
 
     return ItemIngestionResult(
         raw_item_response_id=raw_item_response_id,

@@ -17,8 +17,8 @@ class HackerNewsFeedFetch:
 
 @dataclass(frozen=True)
 class HackerNewsItemFetch:
-    raw_payload: dict[str, object]
-    item: HackerNewsItemResponse
+    raw_payload: dict[str, object] | None
+    item: HackerNewsItemResponse | None
 
 
 class HackerNewsClient:
@@ -56,6 +56,12 @@ class HackerNewsClient:
         response.raise_for_status()
 
         raw_payload = response.json()
+
+        if raw_payload is None:
+            return HackerNewsItemFetch(
+                raw_payload=None,
+                item=None,
+            )
 
         item = HackerNewsItemResponse.model_validate(raw_payload)
 

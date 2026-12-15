@@ -2,9 +2,8 @@
 
 ## Status
 
-Implemented and manually validated in the local Docker Compose environment.
-The DAG remains manually triggered while its operational behavior is being
-observed and documented.
+Implemented and validated in the local Docker Compose environment. Two
+scheduled executions completed successfully after the DAG was enabled.
 
 ## Objective
 
@@ -23,14 +22,15 @@ Python ingestion
 | Property | Value |
 | --- | --- |
 | DAG ID | `hn_discovery_analytics` |
-| Initial schedule | Manual (`schedule=None`) |
+| Schedule | Every 30 minutes (`*/30 * * * *`) |
 | Catchup | Disabled (`catchup=False`) |
+| Maximum active runs | `1` |
 | Intended owner | `data-engineering` |
 | Data exchange | PostgreSQL, not XCom |
 
-The DAG will remain manual while the local Airflow integration is developed and
-debugged. A periodic schedule will be selected only after repeated successful
-manual executions.
+`max_active_runs=1` prevents a slow ingestion from overlapping with the next
+scheduled interval. The chosen frequency leaves ample margin over the observed
+2.5–3 minute execution duration.
 
 ## Task graph
 
@@ -83,6 +83,10 @@ The existing raw/staging design makes retries safe: repeated observations are
 retained in raw, identical item payload versions update `last_seen_at`, and
 rank snapshots are idempotent for one raw feed response.
 
+A `200` response with JSON `null` for an item is not treated as a task failure.
+The pipeline records the raw observation, emits a warning, skips staging for
+that unavailable item, and continues processing the remaining item IDs.
+
 ## Task: `dbt_build_analytics`
 
 **Responsibility:** execute `dbt build` after successful ingestion.
@@ -126,9 +130,8 @@ or ranking lists.
 
 ## Future evolution
 
-After the initial DAG is stable, likely additions are:
+Likely additions are:
 
-- A periodic schedule, chosen from observed duration and freshness needs.
 - A changed-items synchronization DAG using the Hacker News `updates` endpoint.
 - Separate alerting or notification behavior for ingestion and dbt failures.
 - Execution timeouts, concurrency limits, and task-level metrics.

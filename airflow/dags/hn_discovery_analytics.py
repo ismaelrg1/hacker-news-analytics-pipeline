@@ -11,8 +11,9 @@ logger = logging.getLogger(__name__)
 @dag(
     dag_id="hn_discovery_analytics",
     start_date=datetime(2026, 9, 1, tz="UTC"),
-    schedule=None,
+    schedule="*/30 * * * *",
     catchup=False,
+    max_active_runs=1,
     tags=["hacker-news", "analytics"],
 )
 def build_hn_discovery_analytics() -> None:

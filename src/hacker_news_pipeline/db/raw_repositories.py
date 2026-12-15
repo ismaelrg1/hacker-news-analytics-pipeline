@@ -14,7 +14,7 @@ class RawItemResponseRepository:
         *,
         source_name: str,
         item_id: int,
-        response_payload: dict[str, object],
+        response_payload: dict[str, object] | None,
         payload_hash: str,
         fetched_at: datetime,
     ) -> RawItemResponse:

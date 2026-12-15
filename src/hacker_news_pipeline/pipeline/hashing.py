@@ -3,7 +3,7 @@ import json
 
 
 def calculate_payload_hash(
-    payload: list[int] | dict[str, object],
+    payload: list[int] | dict[str, object] | None,
 ) -> str:
     """Return a deterministic SHA-256 hash for a JSON API payload."""
 

@@ -74,7 +74,9 @@ class RawItemResponse(Base):
 
     item_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
 
-    response_payload: Mapped[dict[str, object]] = mapped_column(JSONB, nullable=False)
+    response_payload: Mapped[dict[str, object] | None] = mapped_column(
+        JSONB, nullable=False
+    )
 
     payload_hash: Mapped[str] = mapped_column(String(64), nullable=False)
 

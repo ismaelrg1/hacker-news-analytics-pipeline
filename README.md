@@ -4,7 +4,7 @@ Local pipeline that ingests public Hacker News discovery feeds into PostgreSQL,
 preserves their history, and publishes tested analytical views with dbt.
 
 The current implementation combines a Python ingestion pipeline, dbt
-intermediate models and marts, and a manually triggered Apache Airflow DAG.
+intermediate models and marts, and a scheduled Apache Airflow DAG.
 
 ## Current architecture
 
@@ -46,6 +46,10 @@ The dbt task is scheduled only after ingestion succeeds. PostgreSQL is the
 durable interface between tasks; no API payloads or item lists are passed
 through XCom.
 
+The DAG runs every 30 minutes, with `max_active_runs=1` to prevent overlapping
+executions. `catchup=False` prevents historical backfills when the schedule is
+enabled.
+
 `ingest_discovery_feeds` coordinates the workflow:
 
 1. Fetch each requested feed (`newstories`, `topstories`, or `beststories`).
@@ -54,7 +58,7 @@ through XCom.
 4. Deduplicate item IDs across the requested feeds while preserving their first
    appearance.
 5. Fetch each unique item once, persist the raw response, and upsert its
-   normalized version.
+   normalized version when the API returns an item object.
 
 For example, if an item is present in both `topstories` and `newstories`, both
 rank observations are retained, but the item detail endpoint is fetched once
@@ -65,7 +69,7 @@ during that run.
 | Table | Purpose |
 | --- | --- |
 | `raw.hn_feed_responses` | Immutable observations of feed payloads, including their payload hash and fetch time. |
-| `raw.hn_item_responses` | Immutable observations of individual Hacker News item payloads. Repeated reads are retained. |
+| `raw.hn_item_responses` | Immutable observations of individual Hacker News item payloads. Repeated reads and API `null` responses are retained. |
 | `staging.feed_rank_snapshots` | One row per item and position in a specific feed response. This preserves ranking history. |
 | `staging.item_versions` | One normalized version per `(item_id, payload_hash)`. Re-observing the same payload updates `last_seen_at`; a changed payload creates a new version. |
 
@@ -179,9 +183,10 @@ Open the local UI at <http://localhost:8080>. This development environment
 uses Airflow's simple auth manager with local administrator access; do not use
 that setting in production.
 
-The DAG is initially manual. Trigger `hn_discovery_analytics` from the UI to
-run ingestion followed by `dbt build`. View a task's logs from the DAG Grid;
-for Airflow service diagnostics, use for example:
+The DAG runs every 30 minutes. You can also trigger
+`hn_discovery_analytics` manually from the UI to run an additional ingestion
+followed by `dbt build`. View a task's logs from the DAG Grid; for Airflow
+service diagnostics, use for example:
 
 ```bash
 docker compose logs -f airflow-worker
@@ -297,8 +302,9 @@ uv run dbt build --project-dir dbt --profiles-dir dbt
 
 ## Design decisions
 
-- Raw tables preserve every successful API observation for traceability and
-  possible reprocessing.
+- Raw tables preserve every API observation for traceability and possible
+  reprocessing. A `200` response with JSON `null` is stored in raw, logged as
+  an unavailable item, and intentionally does not create a staging version.
 - Payload hashes provide deterministic change detection. JSON object-key order
   does not affect a hash; list order does, because ranking order is meaningful.
 - Feed rank snapshots are insert-only and idempotent per raw feed response.
@@ -327,16 +333,15 @@ Implemented:
   data tests for required fields, accepted values, model grain, temporal
   ordering, and calculated business metrics.
 - A Docker Compose Airflow environment with CeleryExecutor, Redis, separate
-  Airflow metadata storage, a custom application image, and the manually
-  triggered `hn_discovery_analytics` DAG.
-- End-to-end manual validation of ingestion, dbt build, dbt tests, and the
-  `dbt_dev.mart_current_story_rankings` mart through Airflow.
+  Airflow metadata storage, a custom application image, and the scheduled
+  `hn_discovery_analytics` DAG.
+- End-to-end manual and scheduled validation of ingestion, dbt build, dbt
+  tests, and the `dbt_dev.mart_current_story_rankings` mart through Airflow.
 - dbt-generated documentation and analytical dataset documentation.
 
 Planned next:
 
 - Historical ranking-movement analysis.
-- A periodic schedule for the discovery DAG after observing repeated runs.
 - A changed-item synchronization DAG using the Hacker News `updates` endpoint.
 - Support for the `updates` endpoint, users, and more complete comment handling.
 

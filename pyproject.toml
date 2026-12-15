@@ -31,3 +31,6 @@ testpaths = ["tests"]
 markers = [
     "integration: tests that require PostgreSQL and applied Alembic migrations",
 ]
+
+[tool.pyright]
+exclude = ["airflow"]

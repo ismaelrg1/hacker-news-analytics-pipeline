@@ -166,6 +166,8 @@ def test_ingest_item_updates_existing_staging_version_for_same_payload(
             session_factory=session_factory,
             item_id=item_id,
         )
+        assert first_result.hn_item_version_id is not None
+
         raw_item_response_ids.append(first_result.raw_item_response_id)
 
         second_result = ingest_item(
@@ -173,6 +175,8 @@ def test_ingest_item_updates_existing_staging_version_for_same_payload(
             session_factory=session_factory,
             item_id=item_id,
         )
+        assert second_result.hn_item_version_id is not None
+
         raw_item_response_ids.append(second_result.raw_item_response_id)
 
         # Assert: pipeline results
@@ -302,7 +306,14 @@ def test_ingest_item_creates_new_staging_version_when_payload_changes(
 
         # Assert: pipeline results
         assert first_result.raw_item_response_id != second_result.raw_item_response_id
-        assert first_result.hn_item_version_id != second_result.hn_item_version_id
+
+        first_version_id = first_result.hn_item_version_id
+        second_version_id = second_result.hn_item_version_id
+
+        assert first_version_id is not None
+        assert second_version_id is not None
+        assert first_version_id != second_version_id
+
         assert client.get_item.call_count == 2
 
         # Assert: persisted raw and staging data
@@ -333,8 +344,8 @@ def test_ingest_item_creates_new_staging_version_when_payload_changes(
                 .where(
                     StagingItemVersion.hn_item_version_id.in_(
                         [
-                            first_result.hn_item_version_id,
-                            second_result.hn_item_version_id,
+                            first_version_id,
+                            second_version_id,
                         ]
                     )
                 )
@@ -349,8 +360,8 @@ def test_ingest_item_creates_new_staging_version_when_payload_changes(
                 version.hn_item_version_id: version for version in persisted_versions
             }
 
-            first_version = versions_by_id[first_result.hn_item_version_id]
-            second_version = versions_by_id[second_result.hn_item_version_id]
+            first_version = versions_by_id[first_version_id]
+            second_version = versions_by_id[second_version_id]
 
             assert (
                 first_version.first_raw_response_id == first_result.raw_item_response_id
@@ -378,5 +389,62 @@ def test_ingest_item_creates_new_staging_version_when_payload_changes(
                 session.execute(
                     delete(RawItemResponse).where(
                         RawItemResponse.raw_item_response_id.in_(raw_item_response_ids)
+                    )
+                )
+
+
+def test_ingest_item_persists_unavailable_raw_response_without_staging_version(
+    engine: Engine,
+) -> None:
+    item_id = 9_999_999
+
+    client = Mock(spec=HackerNewsClient)
+    client.get_item.return_value = HackerNewsItemFetch(
+        raw_payload=None,
+        item=None,
+    )
+
+    session_factory = create_session_factory(engine)
+
+    raw_item_response_id: int | None = None
+
+    try:
+        result = ingest_item(
+            client=client,
+            session_factory=session_factory,
+            item_id=item_id,
+        )
+
+        raw_item_response_id = result.raw_item_response_id
+
+        assert result.item_id == item_id
+        assert result.raw_item_response_id is not None
+        assert result.hn_item_version_id is None
+
+        client.get_item.assert_called_once_with(item_id=item_id)
+
+        with session_factory() as session:
+            raw_item_response = session.get(
+                RawItemResponse,
+                raw_item_response_id,
+            )
+
+            assert raw_item_response is not None
+            assert raw_item_response.item_id == item_id
+            assert raw_item_response.response_payload is None
+            assert raw_item_response.payload_hash == calculate_payload_hash(None)
+
+            statement = select(StagingItemVersion).where(
+                StagingItemVersion.first_raw_response_id == raw_item_response_id
+            )
+
+            assert session.scalars(statement).all() == []
+
+    finally:
+        if raw_item_response_id is not None:
+            with session_factory.begin() as session:
+                session.execute(
+                    delete(RawItemResponse).where(
+                        RawItemResponse.raw_item_response_id == raw_item_response_id
                     )
                 )
