@@ -115,3 +115,73 @@ models:
 
       - name: previous_first_seen_at
         description: First observation timestamp of the preceding version of the same story.
+
+
+  - name: mart_story_rank_movements
+    description: >
+      Historical ranking movements of Jacker News stories accross discovery-feed snapshots. The model contains one row per story and feed snapshot with a preceding observation, enriched wuth the story's current descriptive data.
+
+    columns:
+      - name: raw_feed_response_id
+        description: Identifier of the raw feed response thta produced this ranking observations.
+        data_tests:
+          - not_null
+
+      - name: feed_name
+        description: Name of the Hacker News discovery feed.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["newstories", "topstories", "beststories"]
+
+      - name: item_id
+        description: Stable identifier of the Hacker News story.
+        data_tests:
+          - not_null
+
+      - name: observed_at
+        description: Timestamp when the current ranking observation was recorded.
+        data_tests:
+          - not_null
+
+      - name: previous_observed_at
+        description: Timestamp of the preceding ranking observation for the same story and feed.
+        data_tests:
+          - not_null
+
+      - name: item_type
+        description: Hacker News item type. This mart contains only stories.
+        data_tests:
+        - not_null
+        - accepted_values:
+            arguments:
+              values: ["story"]
+
+      - name: title
+        description: Current title of the Hacker News story.
+
+      - name: author_username
+        description: Current username of the story author.
+
+      - name: url
+        description: Current external URL associated with the story.
+
+      - name: score
+        description: Current Hacker News score for the story.
+
+      - name: previous_rank_position
+        description: Rank of the story in its preceding observatiion eithin the same feed.
+        data_tests:
+          - not_null
+
+      - name: rank_position
+        description: Rank of the story in the current feed sanpshot.
+        data_tests:
+          - not_null
+
+      - name: rank_change
+        description: >
+          Previous rank position minus current rank position. Positive values mean the story moved up; negative values mean it moved down.
+        data_tests:
+          - not_null

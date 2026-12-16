@@ -36,6 +36,8 @@ dbt sources, intermediate models, and marts
         +--> dbt_dev.mart_current_story_rankings
         |
         +--> dbt_dev.mart_story_engagement_changes
+        |
+        +--> dbt_dev.mart_story_rank_movements
 ```
 
 `hn_discovery_analytics` orchestrates full discovery and dbt validation:
@@ -93,10 +95,12 @@ the target schema (`dbt_dev` for the local development profile).
 | --- | --- | --- | --- |
 | Intermediate | `int_current_item_versions` | One row per `item_id` | Most recently observed version of each Hacker News item. |
 | Intermediate | `int_latest_feed_snapshots` | One row per `feed_name` and `rank_position` | All positions from the most recently observed snapshot of each feed. |
+| Intermediate | `int_feed_rank_history` | One row per `raw_feed_response_id` and `item_id` | Historical feed positions with the preceding observation and calculated rank change. |
 | Intermediate | `int_story_version_history` | One row per `item_id` and `payload_hash` | Historical story versions with values from the preceding observed version. |
 | Mart | `mart_current_stories` | One row per visible story | Latest known attributes of visible stories. |
 | Mart | `mart_current_story_rankings` | One row per `feed_name` and `rank_position` | Visible stories in the latest observed ranking of each feed. |
 | Mart | `mart_story_engagement_changes` | One row per `item_id` and `payload_hash` | Absolute score and comment-count changes between observed story versions. |
+| Mart | `mart_story_rank_movements` | One row per `raw_feed_response_id` and `item_id` with a previous observation | Historical movements of stories within discovery-feed rankings. |
 
 See [analytics questions](docs/analytics-questions.md) for the questions,
 semantics, limitations, and exploration queries supported by the marts.
@@ -348,7 +352,7 @@ Implemented:
 - Feed, item, discovery, and changed-items synchronization workflows.
 - Command-line entry point, structured logging, unit tests, and PostgreSQL
   integration tests.
-- dbt source definitions, three intermediate models, three analytical marts, and
+- dbt source definitions, four intermediate models, four analytical marts, and
   data tests for required fields, accepted values, model grain, temporal
   ordering, and calculated business metrics.
 - A Docker Compose Airflow environment with CeleryExecutor, Redis, separate
@@ -362,7 +366,6 @@ Implemented:
 
 Planned next:
 
-- Historical ranking-movement analysis.
 - User-profile synchronization and a user data model.
 - More complete comment handling.
 

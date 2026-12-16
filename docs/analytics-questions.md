@@ -83,6 +83,48 @@ The model intentionally keeps the same story more than once when it appears in
 different feeds. Those rows represent different ranking observations, not
 duplicates.
 
+## Which stories have moved most in a discovery-feed ranking?
+
+**Model:** `mart_story_rank_movements`
+
+**Question:** How has a visible Hacker News story moved between consecutive
+observations of the same discovery feed?
+
+**Grain:** one row per `raw_feed_response_id` and `item_id` with a preceding
+observation of that item in the same feed.
+
+**Includes:** current and previous rank positions, the calculated rank change,
+the two observation timestamps, the feed name, and current story attributes
+such as title, author, URL, and score.
+
+**Rank-change definition:** `rank_change` is calculated as
+`previous_rank_position - rank_position`. A positive value means the story
+moved up the ranking; a negative value means it moved down. The first
+observation of a story in a feed is excluded because there is no previous rank
+to compare.
+
+**Important limitation:** the title, author, URL, and score are taken from the
+most recently observed item version. They describe the story currently known
+by the pipeline, not necessarily its exact attributes at the historical rank
+observation time.
+
+Example exploration query:
+
+```sql
+SELECT
+    feed_name,
+    item_id,
+    title,
+    previous_rank_position,
+    rank_position,
+    rank_change,
+    observed_at
+FROM dbt_dev.mart_story_rank_movements
+WHERE rank_change > 0
+ORDER BY rank_change DESC, observed_at DESC
+LIMIT 20;
+```
+
 ## How have story score and comment count changed between observed versions?
 
 **Model:** `mart_story_engagement_changes`
@@ -136,11 +178,17 @@ staging.item_versions
 staging.feed_rank_snapshots
     -> int_latest_feed_snapshots
 
+staging.feed_rank_snapshots
+    -> int_feed_rank_history
+    + int_current_item_versions
+    -> mart_story_rank_movements
+
 int_latest_feed_snapshots + mart_current_stories
     -> mart_current_story_rankings
 ```
 
 The dbt tests enforce the main contracts: current item uniqueness, allowed feed
 and item types, required fields, uniqueness of `feed_name` plus `rank_position`
-for the latest snapshots and story-ranking mart, temporal ordering of story
-versions, and consistency of calculated engagement changes.
+for the latest snapshots and story-ranking mart, the grain and temporal order
+of ranking history, temporal ordering of story versions, and consistency of
+calculated engagement and rank changes.
