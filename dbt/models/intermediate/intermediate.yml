@@ -111,3 +111,44 @@ models:
       - name: previous_first_seen_at
         description: First observation timestamp of the previous version of the same story.
 
+  - name: int_feed_rank_history
+    description: >
+      Historical ranking observations for Hacker News discovery-feed items. Each row represents one item within one raw feed snapshot and includes its previous observed rank in the same feed and the resulting rank change.
+    columns:
+      - name: raw_feed_response_id
+        description: Identifier of the raw feed response thet produced this observation.
+        data_tests:
+          - not_null
+
+      - name: feed_name
+        description: Name of the Hacker News discovery feed.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["newstories", "topstories", "beststories"]
+
+      - name: item_id
+        description: Stable identifier of the Hacker News item.
+        data_tests:
+          - not_null
+
+      - name: rank_position
+        description: Position of the item within this feed snapshot.
+        data_tests:
+          - not_null
+
+      - name: observed_at
+        description: Timestamp when this feed snapshot was observed.
+        data_tests:
+          - not_null
+
+      - name: previous_rank_position
+        description: Rank of the same item in its previous observation within the same feed.
+
+      - name: previous_observed_at
+        description: Timestamp of the previous observation of the same item within the same feed.
+
+      - name: rank_change
+        description: >
+          Change in ranking relative to the previous observation, calculated as previous_rank_position minus rank_position. A positive value means the item moved up; a negative value measnit moved down.
