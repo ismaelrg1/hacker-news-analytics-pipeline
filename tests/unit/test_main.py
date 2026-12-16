@@ -78,13 +78,7 @@ def test_parser_rejects_feed_argument_for_sync_updates() -> None:
     parser = build_argument_parser()
 
     with pytest.raises(SystemExit) as exc_info:
-        parser.parse_args(
-            [
-                "sync-updates",
-                "--feed",
-                "topstories"
-            ]
-        )
+        parser.parse_args(["sync-updates", "--feed", "topstories"])
 
     assert exc_info.value.code == 2
 

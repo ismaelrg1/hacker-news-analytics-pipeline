@@ -27,8 +27,7 @@ def build_argument_parser() -> argparse.ArgumentParser:
     )
 
     discovery_parser = subparsers.add_parser(
-        "discover",
-        help="Ingest Hacker News discovery feeds."
+        "discover", help="Ingest Hacker News discovery feeds."
     )
 
     discovery_parser.add_argument(
@@ -41,8 +40,7 @@ def build_argument_parser() -> argparse.ArgumentParser:
     )
 
     subparsers.add_parser(
-        "sync-updates",
-        help="Ingest items reported as changed by Hacker News."
+        "sync-updates", help="Ingest items reported as changed by Hacker News."
     )
 
     return parser

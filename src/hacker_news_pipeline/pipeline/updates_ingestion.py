@@ -15,6 +15,7 @@ from hacker_news_pipeline.pipeline.item_ingestion import (
 
 logger = logging.getLogger(__name__)
 
+
 @dataclass(frozen=True)
 class UpdatesIngestionResult:
     raw_updates_response_id: int
@@ -23,6 +24,7 @@ class UpdatesIngestionResult:
     profile_count: int
     unavailable_item_count: int
     item_results: tuple[ItemIngestionResult, ...]
+
 
 def ingest_updates(
     *,

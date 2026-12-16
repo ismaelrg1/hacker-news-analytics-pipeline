@@ -200,12 +200,14 @@ def test_get_item_returns_unavailable_fetch_for_null_api_payload(
 #                 Test Updates
 ##############################################################
 
+
 @pytest.fixture
 def sample_updates_payload() -> dict[str, object]:
     return {
         "items": [101, 202],
         "profiles": ["alice"],
     }
+
 
 def test_get_updates_builds_expected_url_and_returns_validated_response(
     settings: Settings,
@@ -271,4 +273,3 @@ def test_get_updates_rejects_invalid_api_payload(
 
         with pytest.raises(ValidationError):
             client.get_updates()
-

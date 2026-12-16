@@ -79,7 +79,7 @@ class HackerNewsClient:
 
     def get_updates(self) -> HackerNewsUpdatesFetch:
         url = f"{self._settings.hacker_news_base_url}/updates.json"
-        
+
         response = self._http_client.get(
             url,
         )

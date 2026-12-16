@@ -82,8 +82,7 @@ def test_ingest_updates_persists_raw_response_and_ingests_unique_items(
 
         raw_updates_response_id = result.raw_updates_response_id
         raw_item_response_ids = [
-            item_result.raw_item_response_id
-            for item_result in result.item_results
+            item_result.raw_item_response_id for item_result in result.item_results
         ]
 
         assert result.raw_updates_response_id is not None
@@ -110,9 +109,8 @@ def test_ingest_updates_persists_raw_response_and_ingests_unique_items(
 
             assert raw_updates_response is not None
             assert raw_updates_response.response_payload == updates_payload
-            assert (
-                raw_updates_response.payload_hash
-                == calculate_payload_hash(updates_payload)
+            assert raw_updates_response.payload_hash == calculate_payload_hash(
+                updates_payload
             )
 
             raw_items_statement = select(RawItemResponse).where(
@@ -152,9 +150,7 @@ def test_ingest_updates_persists_raw_response_and_ingests_unique_items(
 
                 session.execute(
                     delete(RawItemResponse).where(
-                        RawItemResponse.raw_item_response_id.in_(
-                            raw_item_response_ids
-                        )
+                        RawItemResponse.raw_item_response_id.in_(raw_item_response_ids)
                     )
                 )
 
@@ -214,8 +210,7 @@ def test_ingest_updates_counts_unavailable_items_and_continues(
 
         raw_updates_response_id = result.raw_updates_response_id
         raw_item_response_ids = [
-            item_result.raw_item_response_id
-            for item_result in result.item_results
+            item_result.raw_item_response_id for item_result in result.item_results
         ]
 
         assert result.received_item_count == 2
@@ -268,9 +263,7 @@ def test_ingest_updates_counts_unavailable_items_and_continues(
 
                 session.execute(
                     delete(RawItemResponse).where(
-                        RawItemResponse.raw_item_response_id.in_(
-                            raw_item_response_ids
-                        )
+                        RawItemResponse.raw_item_response_id.in_(raw_item_response_ids)
                     )
                 )
 
@@ -326,9 +319,8 @@ def test_ingest_updates_persists_empty_response_without_fetching_items(
 
             assert raw_updates_response is not None
             assert raw_updates_response.response_payload == updates_payload
-            assert (
-                raw_updates_response.payload_hash
-                == calculate_payload_hash(updates_payload)
+            assert raw_updates_response.payload_hash == calculate_payload_hash(
+                updates_payload
             )
 
     finally:

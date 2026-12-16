@@ -153,16 +153,12 @@ def test_updates_response_acceots_empty_lists() -> None:
 
     assert result.item_ids == []
     assert result.profile_ids == []
-    
+
 
 def test_updates_response_rejects_missing_item() -> None:
     with pytest.raises(ValidationError):
-        HackerNewsUpdatesResponse.model_validate(
-            {
-                "profiles": ["alice"]
-            }
-        )
-    
+        HackerNewsUpdatesResponse.model_validate({"profiles": ["alice"]})
+
 
 def test_updates_response_rejects_missing_profiles() -> None:
     with pytest.raises(ValidationError):
@@ -171,6 +167,8 @@ def test_updates_response_rejects_missing_profiles() -> None:
                 "items": [1],
             }
         )
+
+
 @pytest.mark.parametrize(
     "invalid_item_ids",
     [
@@ -189,6 +187,7 @@ def test_updates_response_rejects_invalid_item_ids(
                 "profiles": [],
             }
         )
+
 
 def test_updates_response_ignores_unknown_api_fields() -> None:
     result = HackerNewsUpdatesResponse.model_validate(

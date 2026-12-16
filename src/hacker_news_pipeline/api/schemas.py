@@ -52,4 +52,3 @@ class HackerNewsUpdatesResponse(BaseModel):
 
     item_ids: list[FeedItemId] = Field(alias="items")
     profile_ids: list[str] = Field(alias="profiles")
-

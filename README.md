@@ -6,6 +6,10 @@ preserves their history, and publishes tested analytical models with dbt.
 The current implementation combines a Python ingestion pipeline, dbt
 intermediate models and marts, and two scheduled Apache Airflow DAGs.
 
+> **Version status:** v1 is complete and validated locally. The items in
+> [Current scope and next steps](#current-scope-and-next-steps) are optional
+> future extensions, not v1 requirements.
+
 ## Current architecture
 
 ```text

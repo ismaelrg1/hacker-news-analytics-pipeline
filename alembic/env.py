@@ -25,6 +25,22 @@ if config.config_file_name is not None:
 # target_metadata = mymodel.Base.metadata
 target_metadata = Base.metadata
 
+DBT_SCHEMA = "dbt_dev"
+
+
+def include_object(
+    object_: object,
+    name: str | None,
+    type_: str,
+    reflected: bool,
+    compare_to: object | None,
+) -> bool:
+    """Exclude dbt-managed relations from Alembic autogeneration."""
+    del name, reflected, compare_to
+
+    return not (type_ == "table" and getattr(object_, "schema", None) == DBT_SCHEMA)
+
+
 # other values from the config, defined by the needs of env.py,
 # can be acquired:
 # my_important_option = config.get_main_option("my_important_option")
@@ -50,6 +66,7 @@ def run_migrations_offline() -> None:
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
         include_schemas=True,
+        include_object=include_object,
         compare_type=True,
         compare_server_default=True,
     )
@@ -76,6 +93,7 @@ def run_migrations_online() -> None:
             connection=connection,
             target_metadata=target_metadata,
             include_schemas=True,
+            include_object=include_object,
             compare_type=True,
             compare_server_default=True,
         )

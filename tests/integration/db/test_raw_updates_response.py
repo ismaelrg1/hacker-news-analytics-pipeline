@@ -9,6 +9,7 @@ from hacker_news_pipeline.db.orm_models import RawUpdatesResponse
 
 pytestmark = pytest.mark.integration
 
+
 def test_raw_updates_response_presists_and_can_be_retrieved(
     db_session: Session,
 ) -> None:
@@ -82,11 +83,13 @@ def test_raw_updates_response_rejects_invalid_payload_hash(
 
 
 def test_raw_updates_response_allows_repeated_observations(
-        db_session: Session,
+    db_session: Session,
 ) -> None:
     response_payload: dict[str, object] = {
         "items": [101, 202],
-        "profiles": ["alice",]
+        "profiles": [
+            "alice",
+        ],
     }
 
     first_fetched_at = datetime(2026, 1, 15, tzinfo=UTC)
