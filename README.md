@@ -4,7 +4,7 @@ Local pipeline that ingests public Hacker News discovery feeds into PostgreSQL,
 preserves their history, and publishes tested analytical views with dbt.
 
 The current implementation combines a Python ingestion pipeline, dbt
-intermediate models and marts, and a scheduled Apache Airflow DAG.
+intermediate models and marts, and two scheduled Apache Airflow DAGs.
 
 ## Current architecture
 
@@ -17,13 +17,16 @@ Redis broker -> Celery worker
         v
 Python CLI + httpx + Pydantic validation
         |
-        +--> feed responses
+        +--> discovery feeds
         |      -> raw.hn_feed_responses
         |      -> staging.feed_rank_snapshots
+        |      -> item responses -> raw.hn_item_responses
+        |                         -> staging.item_versions
         |
-        +--> item responses
-               -> raw.hn_item_responses
-               -> staging.item_versions
+        +--> changed-items updates
+               -> raw.hn_updates_responses
+               -> item responses -> raw.hn_item_responses
+                                 -> staging.item_versions
         |
         v
 dbt sources, intermediate models, and marts
@@ -35,20 +38,23 @@ dbt sources, intermediate models, and marts
         +--> dbt_dev.mart_story_engagement_changes
 ```
 
-The `hn_discovery_analytics` DAG orchestrates the same flow as two dependent
-tasks:
+`hn_discovery_analytics` orchestrates full discovery and dbt validation:
 
 ```text
 ingest_discovery_feeds -> dbt_build_analytics
 ```
 
-The dbt task is scheduled only after ingestion succeeds. PostgreSQL is the
-durable interface between tasks; no API payloads or item lists are passed
-through XCom.
+`hn_changed_items_sync` requests `/v0/updates.json`, persists the response,
+and refreshes only the item IDs reported as changed. It does not create ranking
+snapshots or run dbt.
 
-The DAG runs every 30 minutes, with `max_active_runs=1` to prevent overlapping
-executions. `catchup=False` prevents historical backfills when the schedule is
-enabled.
+PostgreSQL is the durable interface between tasks; no API payloads or item
+lists are passed through XCom.
+
+The discovery DAG runs every 30 minutes. The changed-items DAG runs every ten
+minutes at minutes `:05`, `:15`, `:25`, `:35`, `:45`, and `:55`. Both DAGs use
+`max_active_runs=1`, `catchup=False`, and the one-slot `hacker_news_api` pool.
+The shared pool prevents concurrent API ingestion tasks.
 
 `ingest_discovery_feeds` coordinates the workflow:
 
@@ -69,6 +75,7 @@ during that run.
 | Table | Purpose |
 | --- | --- |
 | `raw.hn_feed_responses` | Immutable observations of feed payloads, including their payload hash and fetch time. |
+| `raw.hn_updates_responses` | Immutable observations of `/v0/updates.json`, including changed item IDs and changed profile IDs. |
 | `raw.hn_item_responses` | Immutable observations of individual Hacker News item payloads. Repeated reads and API `null` responses are retained. |
 | `staging.feed_rank_snapshots` | One row per item and position in a specific feed response. This preserves ranking history. |
 | `staging.item_versions` | One normalized version per `(item_id, payload_hash)`. Re-observing the same payload updates `last_seen_at`; a changed payload creates a new version. |
@@ -183,10 +190,10 @@ Open the local UI at <http://localhost:8080>. This development environment
 uses Airflow's simple auth manager with local administrator access; do not use
 that setting in production.
 
-The DAG runs every 30 minutes. You can also trigger
-`hn_discovery_analytics` manually from the UI to run an additional ingestion
-followed by `dbt build`. View a task's logs from the DAG Grid; for Airflow
-service diagnostics, use for example:
+The Compose initialization creates the one-slot `hacker_news_api` Airflow pool
+used by both ingestion tasks. You can manually trigger either DAG from the UI.
+View task logs from the DAG Grid; for Airflow service diagnostics, use for
+example:
 
 ```bash
 docker compose logs -f airflow-worker
@@ -226,21 +233,29 @@ skip the creation command and run the migration command.
 
 ## Run an ingestion
 
-Use one or more `--feed` flags. Each selected feed can contain hundreds of
-item IDs, so the command makes one detail request per unique ID.
+Use the `discover` command with one or more `--feed` flags. Each selected feed
+can contain hundreds of item IDs, so the command makes one detail request per
+unique ID.
 
 ```bash
-uv run python -m hacker_news_pipeline.main --feed topstories
+uv run python -m hacker_news_pipeline.main discover --feed topstories
 
 uv run python -m hacker_news_pipeline.main \
+  discover \
   --feed topstories \
   --feed newstories \
   --feed beststories
 ```
 
-Supported feeds are `newstories`, `topstories`, and `beststories`. The command
-returns exit code `0` on success and `1` if the pipeline fails; details are
-written through Python logging.
+Synchronize changed items without fetching rankings:
+
+```bash
+uv run python -m hacker_news_pipeline.main sync-updates
+```
+
+Supported discovery feeds are `newstories`, `topstories`, and `beststories`.
+Each command returns exit code `0` on success and `1` if the pipeline fails;
+details are written through Python logging.
 
 ## Verify the stored data
 
@@ -252,6 +267,7 @@ docker compose exec postgres psql \
   -d hacker_news \
   -P pager=off \
   -c 'SELECT COUNT(*) AS raw_feed_responses FROM raw.hn_feed_responses;
+      SELECT COUNT(*) AS raw_updates_responses FROM raw.hn_updates_responses;
       SELECT COUNT(*) AS rank_snapshots FROM staging.feed_rank_snapshots;
       SELECT COUNT(*) AS raw_item_responses FROM raw.hn_item_responses;
       SELECT COUNT(*) AS item_versions FROM staging.item_versions;'
@@ -311,8 +327,11 @@ uv run dbt build --project-dir dbt --profiles-dir dbt
 - Item versions use PostgreSQL upsert logic. Repeated identical payloads move
   `last_seen_at` forward without creating a duplicate version.
 - Feed and item ingestion each run in their own transaction. The discovery
-  workflow coordinates them, while failures are propagated to the CLI instead
-  of being silently ignored.
+  and changed-items workflows coordinate them, while failures are propagated
+  to the CLI instead of being silently ignored.
+- The Airflow ingestion tasks share a one-slot pool, preventing concurrent API
+  calls while permitting dbt to run after discovery ingestion has released the
+  pool.
 - dbt models use `source()` only for the Python-managed `staging` tables and
   `ref()` for dependencies between dbt models. This keeps lineage explicit.
 - The dbt marts are views because the local data volume and transformations are
@@ -326,7 +345,7 @@ Implemented:
 - Hacker News API client and Pydantic response validation.
 - PostgreSQL raw and staging schemas managed by Alembic.
 - Raw and staging repositories with database constraints and idempotent writes.
-- Feed, item, and discovery ingestion workflows.
+- Feed, item, discovery, and changed-items synchronization workflows.
 - Command-line entry point, structured logging, unit tests, and PostgreSQL
   integration tests.
 - dbt source definitions, three intermediate models, three analytical marts, and
@@ -334,16 +353,18 @@ Implemented:
   ordering, and calculated business metrics.
 - A Docker Compose Airflow environment with CeleryExecutor, Redis, separate
   Airflow metadata storage, a custom application image, and the scheduled
-  `hn_discovery_analytics` DAG.
-- End-to-end manual and scheduled validation of ingestion, dbt build, dbt
-  tests, and the `dbt_dev.mart_current_story_rankings` mart through Airflow.
+  `hn_discovery_analytics` and `hn_changed_items_sync` DAGs, coordinated by a
+  shared API pool.
+- End-to-end manual and scheduled validation of discovery ingestion, changed
+  item synchronization, dbt build, dbt tests, and the
+  `dbt_dev.mart_current_story_rankings` mart through Airflow.
 - dbt-generated documentation and analytical dataset documentation.
 
 Planned next:
 
 - Historical ranking-movement analysis.
-- A changed-item synchronization DAG using the Hacker News `updates` endpoint.
-- Support for the `updates` endpoint, users, and more complete comment handling.
+- User-profile synchronization and a user data model.
+- More complete comment handling.
 
 ## Source
 

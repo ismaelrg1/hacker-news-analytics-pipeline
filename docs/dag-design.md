@@ -1,11 +1,17 @@
-# DAG Design: `hn_discovery_analytics`
+# Airflow DAG Design
 
 ## Status
 
-Implemented and validated in the local Docker Compose environment. Two
-scheduled executions completed successfully after the DAG was enabled.
+Implemented and validated in the local Docker Compose environment. Discovery
+and changed-items synchronization have both completed scheduled executions.
 
-## Objective
+## Shared concurrency control
+
+Both ingestion tasks use the one-slot `hacker_news_api` Airflow pool. This
+serializes calls to the Hacker News API across DAGs. A dbt task does not use
+the pool and may run after discovery ingestion releases it.
+
+## Discovery DAG: `hn_discovery_analytics`
 
 Orchestrate the existing Hacker News discovery ingestion and dbt analytical
 build as one reliable workflow.
@@ -25,6 +31,7 @@ Python ingestion
 | Schedule | Every 30 minutes (`*/30 * * * *`) |
 | Catchup | Disabled (`catchup=False`) |
 | Maximum active runs | `1` |
+| API pool | `hacker_news_api` (one slot) |
 | Intended owner | `data-engineering` |
 | Data exchange | PostgreSQL, not XCom |
 
@@ -132,7 +139,6 @@ or ranking lists.
 
 Likely additions are:
 
-- A changed-items synchronization DAG using the Hacker News `updates` endpoint.
 - Separate alerting or notification behavior for ingestion and dbt failures.
 - Execution timeouts, concurrency limits, and task-level metrics.
 - Additional dbt historical marts, including ranking movement analysis.

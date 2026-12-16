@@ -1,10 +1,17 @@
 # Changed Items Synchronization Design
 
+## Status
+
+Implemented and validated with manual and scheduled Airflow executions.
+
 ## Objective
 
 Reduce unnecessary item-detail requests between full discovery runs.
 
-The existing discovery workflow fetches the complete `topstories`, `newstories` and `beststories` feeds, the retrieves each unique item. This is appropiate for capturing ranking snapshots, but it repeatedly requests many unchanged item details.
+The existing discovery workflow fetches the complete `topstories`, `newstories`,
+and `beststories` feeds, then retrieves each unique item. This is appropriate
+for capturing ranking snapshots, but it repeatedly requests many unchanged item
+details.
 
 This synchronization workflow uses the Hacker News `updates` endpoint to refresh only items reported as changed by the API.
 
@@ -27,7 +34,9 @@ The response contains two lists:
 
 The first implementation processes only `items`. Profile synchronization is explicitly out of scope until a user data model exists.
 
-The `items` list is treated as an API-provided work list, not as complete history or a durable cursor. The workflow must remain safe if an item ID is returned mora than once across multiple executions.
+The `items` list is treated as an API-provided work list, not as complete
+history or a durable cursor. The workflow remains safe if an item ID is
+returned more than once across multiple executions.
 
 ## Data Flow
 
@@ -52,7 +61,8 @@ The workflow does not fetch discovery feeds and does not write `staging.feed_ran
 
 ## Data Written
 
-A new raw table, `raw.hn_updates_responses`, should preserve each complete response from `/v0/updates.json`.
+`raw.hn_updates_responses` preserves each complete response from
+`/v0/updates.json`.
 
 Suggested columns:
 
@@ -64,8 +74,11 @@ Suggested columns:
 | `payload_hash` | Deterministic SHA-256 hash of the response payload. |
 | `fetched_at` | UTC time at which the response was received. |
 
-For every ID from `items`, the workflow reuses the existing `ingest_item()` function. Therfore, changed items continue to use the established raw and staging behavior:
--   every API response is preserved in `raw.hn_item_responses`;
+For every ID from `items`, the workflow reuses the existing `ingest_item()`
+function. Therefore, changed items continue to use the established raw and
+staging behavior:
+
+- every API response is preserved in `raw.hn_item_responses`;
 - identical payloads update `last_seen_at`;
 - changed payloads create a new `staging.item_versions` row;
 - a JSON `null` response is preserved in raw, logged as a warning, and does not create a staging version.
@@ -85,10 +98,13 @@ The workflow is safe to rerun.
 - Every `/v0/updates.json` response is stored as a separate raw observation.
 - Item IDs are deduplicated within one synchronization run before requesting item details.
 - Repeated item-detail requests are safe because raw observations are append-only.
-- `StagingItemVersionRespository` uses `(item_id, payload_hash)` as its idempotency key.
+- `StagingItemVersionRepository` uses `(item_id, payload_hash)` as its
+  idempotency key.
 - Re-reading an identical item payload does not create another staging version; it only advances `last_seen_at`.
 
-The workflow does not rely on storing a checkpont because the API response is not a durable incremental offset. Idempotent persistence protects the system when the API returns already-seen IDs.
+The workflow does not rely on storing a checkpoint because the API response is
+not a durable incremental offset. Idempotent persistence protects the system
+when the API returns already-seen IDs.
 
 ## Validation and Tests
 
@@ -101,9 +117,12 @@ The workflow does not rely on storing a checkpont because the API response is no
 
 ## Failure Handling
 
-HTTP errors, network failures, invalid non-nul payloads, and database errors cause the task to fail so that Airflow can retry it.
+HTTP errors, network failures, invalid non-null payloads, and database errors
+cause the task to fail so that Airflow can retry it.
 
-A single item response with JSON `null` is not a task failure. It is presisted in raw and skipped from staigng so that the remaining changed items continue to be processed.
+A single item response with JSON `null` is not a task failure. It is persisted
+in raw and skipped from staging so that the remaining changed items continue to
+be processed.
 
 The full synchronization runs in one CLI invocation. A failure after some items have been persisted is safe to retry because raw persistence is append-only and staging upserts are idempotent.
 
@@ -136,9 +155,11 @@ fetch_changed_item_ids
 ingest_changed_items
 ```
 
-The initial implementation may keep these actions inside one task, similarly to `hn_discovery_analytics`, because the existing Python CLI already manafes transactions, persistence, logging, and item-level idempotency.
+The implementation keeps these actions inside one task, similarly to
+`hn_discovery_analytics`, because the existing Python CLI already manages
+transactions, persistence, logging, and item-level idempotency.
 
-Recommended initial Airflow configurations:
+Airflow configuration:
 
 | **Property** | **Value** |
 | -- | -- |
@@ -146,6 +167,8 @@ Recommended initial Airflow configurations:
 | Catchup | `False` |
 | Maximum active runs | `1` |
 | Retries | Exponential backoff for transient failures |
-| Data exchange |  PostgresSQL, not XCom|
+| Data exchange | PostgreSQL, not XCom |
 
-Before enablint both DAGs concurrently, their ingestion tasks shouls share an Aorflow pool with one slot. This prevents the full discovery workflow and the changed-items workflow from calling the Hacker News API at the same time.
+The two ingestion tasks share the one-slot `hacker_news_api` Airflow pool. This
+prevents the full discovery workflow and the changed-items workflow from
+calling the Hacker News API at the same time.
