@@ -75,10 +75,37 @@ def build_hn_discovery_analytics() -> None:
             cwd="/opt/news-pipeline",
         )
 
+    @task(execution_timeout=timedelta(minutes=2), retries=0)
+    def dbt_check_feed_freshness() -> None:
+        command = [
+            "/opt/news-pipeline/.venv/bin/dbt",
+            "source",
+            "freshness",
+            "--select",
+            "source:hacker_news_analytics.hacker_news_staging.feed_rank_snapshots",
+            "--project-dir",
+            "/opt/news-pipeline/dbt",
+            "--profiles-dir",
+            "/opt/news-pipeline/dbt",
+            "--target-path",
+            "/tmp/dbt-freshness-target",
+            "--log-path",
+            "/tmp/dbt-freshness-logs",
+        ]
+
+        logger.info("Checking Hacker News feed snapshot freshness")
+
+        subprocess.run(
+            command,
+            check=True,
+            cwd="/opt/news-pipeline",
+        )
+
     ingest_task = ingest_discovery_feeds()
+    freshness_task = dbt_check_feed_freshness()
     dbt_task = dbt_build_analytics()
 
-    ingest_task >> dbt_task
+    ingest_task >> freshness_task >> dbt_task
 
 
 hn_discovery_analytics = build_hn_discovery_analytics()

@@ -40,11 +40,17 @@ dbt sources, intermediate models, and marts
         +--> dbt_dev.mart_story_rank_movements
 ```
 
-`hn_discovery_analytics` orchestrates full discovery and dbt validation:
+`hn_discovery_analytics` orchestrates discovery, source-freshness validation,
+and dbt validation:
 
 ```text
-ingest_discovery_feeds -> dbt_build_analytics
+ingest_discovery_feeds -> dbt_check_feed_freshness -> dbt_build_analytics
 ```
+
+`dbt_check_feed_freshness` measures `MAX(observed_at)` in
+`staging.feed_rank_snapshots`. It warns after 45 minutes and fails after 90
+minutes without a feed snapshot. A freshness error blocks the downstream dbt
+build, preventing analytical models from being rebuilt from stale feed data.
 
 `hn_changed_items_sync` requests `/v0/updates.json`, persists the response,
 and refreshes only the item IDs reported as changed. It does not create ranking
@@ -292,6 +298,11 @@ dbt reads the existing `staging` schema and creates models in `dbt_dev`:
 ```bash
 uv run dbt debug --project-dir dbt --profiles-dir dbt
 
+uv run dbt source freshness \
+  --select source:hacker_news_analytics.hacker_news_staging.feed_rank_snapshots \
+  --project-dir dbt \
+  --profiles-dir dbt
+
 uv run dbt build \
   --project-dir dbt \
   --profiles-dir dbt
@@ -344,6 +355,9 @@ uv run dbt build --project-dir dbt --profiles-dir dbt
 - The Airflow ingestion tasks share a one-slot pool, preventing concurrent API
   calls while permitting dbt to run after discovery ingestion has released the
   pool.
+- The discovery DAG checks the freshness of feed snapshots before running dbt.
+  The freshness threshold is 45 minutes for warnings and 90 minutes for
+  errors; an error prevents the downstream analytical build.
 - dbt models use `source()` only for the Python-managed `staging` tables and
   `ref()` for dependencies between dbt models. This keeps lineage explicit.
 - The dbt marts and non-historical intermediate models are views because the
@@ -365,6 +379,8 @@ Implemented:
   incremental ranking-history table, and data tests for required fields,
   accepted values, model grain, temporal ordering, and calculated business
   metrics.
+- dbt source freshness validation for discovery-feed snapshots, executed in
+  the discovery DAG before the analytical build.
 - A Docker Compose Airflow environment with CeleryExecutor, Redis, separate
   Airflow metadata storage, a custom application image, and the scheduled
   `hn_discovery_analytics` and `hn_changed_items_sync` DAGs, coordinated by a

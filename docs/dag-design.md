@@ -3,7 +3,8 @@
 ## Status
 
 Implemented and validated in the local Docker Compose environment. Discovery
-and changed-items synchronization have both completed scheduled executions.
+and changed-items synchronization have both completed scheduled executions;
+the discovery DAG's source-freshness task has also completed successfully.
 
 ## Shared concurrency control
 
@@ -13,14 +14,15 @@ the pool and may run after discovery ingestion releases it.
 
 ## Discovery DAG: `hn_discovery_analytics`
 
-Orchestrate the existing Hacker News discovery ingestion and dbt analytical
-build as one reliable workflow.
+Orchestrate Hacker News discovery ingestion, source-freshness validation, and
+the dbt analytical build as one reliable workflow.
 
 ```text
 Python ingestion
     -> PostgreSQL raw and staging layers
+    -> dbt source freshness
     -> dbt build
-    -> PostgreSQL analytical views
+    -> PostgreSQL analytical models
 ```
 
 ## DAG definition
@@ -45,11 +47,14 @@ scheduled interval. The chosen frequency leaves ample margin over the observed
 ingest_discovery_feeds
         |
         v
+dbt_check_feed_freshness
+        |
+        v
 dbt_build_analytics
 ```
 
 The default Airflow dependency requires upstream success. Therefore, dbt is not
-executed if ingestion fails.
+executed if ingestion or source freshness fails.
 
 ## Task: `ingest_discovery_feeds`
 
@@ -94,9 +99,24 @@ A `200` response with JSON `null` for an item is not treated as a task failure.
 The pipeline records the raw observation, emits a warning, skips staging for
 that unavailable item, and continues processing the remaining item IDs.
 
+## Task: `dbt_check_feed_freshness`
+
+**Responsibility:** execute `dbt source freshness` for
+`hacker_news_staging.feed_rank_snapshots` after discovery ingestion.
+
+The source uses `observed_at` as its loaded-at field. A snapshot age of more
+than 45 minutes emits a dbt warning; an age of more than 90 minutes produces a
+dbt error and fails the task. The task has a two-minute execution timeout and
+does not retry automatically: a stale source indicates a condition that should
+be investigated instead of hidden through repeated checks.
+
+When this task fails, `dbt_build_analytics` is not scheduled. Raw and staging
+data from the completed ingestion remain available for diagnosis.
+
 ## Task: `dbt_build_analytics`
 
-**Responsibility:** execute `dbt build` after successful ingestion.
+**Responsibility:** execute `dbt build` after successful ingestion and a
+successful source-freshness check.
 
 The command will build the dbt intermediate models and marts, then run all dbt
 data tests. It reads Python-managed data from `staging` and publishes views in
@@ -114,9 +134,10 @@ worker so that the application image remains read-only at runtime.
 
 **Outputs:**
 
-- Current item and feed-snapshot intermediate views.
+- Current item and feed-snapshot intermediate models, including the
+  incremental ranking-history table.
 - Current stories and current story-ranking marts.
-- Historical story engagement-change mart.
+- Historical story engagement-change and ranking-movement marts.
 - dbt test results recorded in the Airflow task logs.
 
 If this task fails, raw and staging records from the completed ingestion remain
@@ -128,7 +149,7 @@ transformation or quality issue to be diagnosed without losing source data.
 No feed IDs, item payloads, or dbt result sets are passed through XCom.
 
 ```text
-ingest_discovery_feeds -> PostgreSQL -> dbt_build_analytics
+ingest_discovery_feeds -> PostgreSQL -> dbt_check_feed_freshness -> dbt_build_analytics
 ```
 
 PostgreSQL is the durable interface between tasks. XCom may later carry small
@@ -141,4 +162,4 @@ Likely additions are:
 
 - Separate alerting or notification behavior for ingestion and dbt failures.
 - Execution timeouts, concurrency limits, and task-level metrics.
-- Additional dbt historical marts, including ranking movement analysis.
+- Alerting or notification behavior for source-freshness warnings and errors.

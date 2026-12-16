@@ -3,17 +3,28 @@ sources:
   - name: hacker_news_staging
     schema: staging
     description: >
-      Validated and normalized exchange rates loaded by the Python financial pipeline.
+      Validated and normalized Hacker News data loaded by the Python ingestion
+      pipeline.
 
-    tables: 
+    tables:
       - name: item_versions
         description: >
           Normalized history of Hacker News item payload versions. Each row represents
           a unique item_id and payload_hash combination. Re-observing an identical
           payload updates last_seen_at; a changed payload creates a new version.
-      
+
       - name: feed_rank_snapshots
         description: >
           Ordered snapshots of Hacker News discovery feeds. Each row records an item,
           its rank position, and the time at which it was observed in a specific raw
           feed response.
+
+        config:
+          loaded_at_field: observed_at
+          freshness:
+            warn_after:
+              count: 45
+              period: minute
+            error_after:
+              count: 90
+              period: minute
