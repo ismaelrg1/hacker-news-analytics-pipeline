@@ -19,6 +19,7 @@ logger = logging.getLogger(__name__)
 def build_hn_discovery_analytics() -> None:
 
     @task(
+        pool="hacker_news_api",
         retries=5,
         retry_delay=timedelta(seconds=5),
         retry_exponential_backoff=True,
@@ -31,6 +32,7 @@ def build_hn_discovery_analytics() -> None:
             "/opt/news-pipeline/.venv/bin/python",
             "-m",
             "hacker_news_pipeline.main",
+            "discover",
             "--feed",
             "topstories",
             "--feed",

@@ -85,7 +85,11 @@ services:
       - bash
       - -ec
       - |
-        airflow db migrate
+          airflow db migrate
+          airflow pools set \
+            hacker_news_api \
+            1 \
+            "Serialize Hacker News API ingestion tasks"
     depends_on:
       airflow-postgres:
         condition: service_healthy
