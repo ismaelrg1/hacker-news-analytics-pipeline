@@ -1,7 +1,7 @@
 # Hacker News Analytics Pipeline
 
 Local pipeline that ingests public Hacker News discovery feeds into PostgreSQL,
-preserves their history, and publishes tested analytical views with dbt.
+preserves their history, and publishes tested analytical models with dbt.
 
 The current implementation combines a Python ingestion pipeline, dbt
 intermediate models and marts, and two scheduled Apache Airflow DAGs.
@@ -88,8 +88,8 @@ stores a new historical version instead of overwriting the old one.
 
 ## dbt analytical layer
 
-dbt treats the Python-managed `staging` tables as sources and builds views in
-the target schema (`dbt_dev` for the local development profile).
+dbt treats the Python-managed `staging` tables as sources and builds analytical
+models in the target schema (`dbt_dev` for the local development profile).
 
 | Layer | Model | Grain | Purpose |
 | --- | --- | --- | --- |
@@ -101,6 +101,14 @@ the target schema (`dbt_dev` for the local development profile).
 | Mart | `mart_current_story_rankings` | One row per `feed_name` and `rank_position` | Visible stories in the latest observed ranking of each feed. |
 | Mart | `mart_story_engagement_changes` | One row per `item_id` and `payload_hash` | Absolute score and comment-count changes between observed story versions. |
 | Mart | `mart_story_rank_movements` | One row per `raw_feed_response_id` and `item_id` with a previous observation | Historical movements of stories within discovery-feed rankings. |
+
+All listed models are views except `int_feed_rank_history`, which is an
+incremental table. It processes new `(raw_feed_response_id, item_id)` rows and
+uses the latest persisted observation of each affected `(feed_name, item_id)`
+as context for its window functions. If late-arriving or backfilled snapshots
+are loaded, rebuild it with `--full-refresh`; see the
+[incremental ranking-history design](docs/incremental-feed-rank-history-design.md)
+for the complete contract.
 
 See [analytics questions](docs/analytics-questions.md) for the questions,
 semantics, limitations, and exploration queries supported by the marts.
@@ -338,9 +346,10 @@ uv run dbt build --project-dir dbt --profiles-dir dbt
   pool.
 - dbt models use `source()` only for the Python-managed `staging` tables and
   `ref()` for dependencies between dbt models. This keeps lineage explicit.
-- The dbt marts are views because the local data volume and transformations are
-  currently small. Their materialization can be revisited when workload and
-  refresh requirements change.
+- The dbt marts and non-historical intermediate models are views because the
+  local data volume and transformations are currently small. The expanding
+  ranking history is an incremental table with a persisted predecessor context
+  for `LAG()` calculations.
 
 ## Current scope and next steps
 
@@ -352,9 +361,10 @@ Implemented:
 - Feed, item, discovery, and changed-items synchronization workflows.
 - Command-line entry point, structured logging, unit tests, and PostgreSQL
   integration tests.
-- dbt source definitions, four intermediate models, four analytical marts, and
-  data tests for required fields, accepted values, model grain, temporal
-  ordering, and calculated business metrics.
+- dbt source definitions, four intermediate models, four analytical marts, an
+  incremental ranking-history table, and data tests for required fields,
+  accepted values, model grain, temporal ordering, and calculated business
+  metrics.
 - A Docker Compose Airflow environment with CeleryExecutor, Redis, separate
   Airflow metadata storage, a custom application image, and the scheduled
   `hn_discovery_analytics` and `hn_changed_items_sync` DAGs, coordinated by a
